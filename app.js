@@ -401,6 +401,109 @@ function searchExperiences(){exs.dest=(document.getElementById('exDest').value||
 function experienceDetail(id){let x=experiences.find(v=>v.id==id);if(!x)return;A.innerHTML=`<section class="detailpage"><span class="back" onclick="experiencesHome()">← Experiencias</span><div class="experience-detail-hero"><img src="${x.img}"><div><span class="experience-category">${x.category}</span><h1>${x.name}</h1><p>📍 ${x.commune}, ${x.region} · ★ ${x.rating}</p><p>${x.description}</p></div></div><div class="detailgrid"><div><div class="facts"><div><b>${x.duration}</b><span>Duración</span></div><div><b>${x.capacity}</b><span>Cupo máximo</span></div><div><b>★ ${x.rating}</b><span>Valoración demo</span></div></div><h2>Qué incluye</h2><div class="amenities">${x.includes.map(a=>`<span>✓ ${a}</span>`).join('')}</div><h2>Información importante</h2><p>${x.requirements}</p><p><b>Cancelación:</b> ${x.cancel}</p><p><b>Prestador:</b> ${x.provider}</p></div><div class="bookingbox"><h2>${money(x.price)} <small>/ persona</small></h2><label>Fecha</label><input id="expDate" type="date" value="${exs.date}"><label>Personas</label><input id="expPeople" type="number" min="1" max="${x.capacity}" value="${Math.min(exs.people,x.capacity)}"><div id="expTotal" class="booking-summary">Total estimado: <b>${money(x.price*Math.min(exs.people,x.capacity))}</b></div><button onclick="experienceBooking(${x.id})">Reservar experiencia</button><p class="muted">Reserva demostrativa. No se realiza un cobro real.</p></div></div></section>`;let d=document.getElementById('expDate'),p=document.getElementById('expPeople');let upd=()=>document.getElementById('expTotal').innerHTML='Total estimado: <b>'+money(x.price*(Number(p.value)||1))+'</b>';p.oninput=upd;scrollTo(0,0)}
 function experienceBooking(id){let x=experiences.find(v=>v.id==id),date=document.getElementById('expDate').value,people=Math.max(1,Number(document.getElementById('expPeople').value)||1);if(!date){alert('Selecciona la fecha de la experiencia.');return}if(people>x.capacity){alert('Esta experiencia admite hasta '+x.capacity+' personas.');return}exs.date=date;exs.people=people;A.innerHTML=`<section class="form experience-checkout"><span class="back" onclick="experienceDetail(${id})">← Volver</span><h1>Confirma tu experiencia</h1><div class="booking-summary"><b>${x.name}</b><p>${fmt(date)} · ${people} persona(s) · ${x.duration}</p><h3>${money(x.price*people)}</h3></div><label>Nombre</label><input id="exName" placeholder="Nombre y apellido"><label>Tipo de documento</label><select id="exDocType"><option>RUT</option><option>DNI</option><option>Pasaporte</option></select><label>Número de documento</label><input id="exDoc" placeholder="Documento"><label>Correo</label><input id="exEmail" type="email" placeholder="correo@ejemplo.cl"><label>Teléfono</label><input id="exPhone" placeholder="+56 9..."><label class="terms"><input id="exTerms" type="checkbox"> Acepto las condiciones de la reserva.</label><button onclick="confirmExperience(${id})">Confirmar reserva</button></section>`;scrollTo(0,0)}
 function confirmExperience(id){let x=experiences.find(v=>v.id==id),name=document.getElementById('exName').value.trim(),email=document.getElementById('exEmail').value.trim(),phone=document.getElementById('exPhone').value.trim(),docType=document.getElementById('exDocType').value,docNumber=document.getElementById('exDoc').value.trim();if(!name||!validEmail(email)||!phone||!validDocument(docType,docNumber)||!document.getElementById('exTerms').checked){alert('Completa tus datos, usa un correo válido y acepta las condiciones.');return}let r={id:Date.now(),experienceId:id,experienceName:x.name,provider:x.provider,commune:x.commune,date:exs.date,people:exs.people,total:x.price*exs.people,guest:name,email,phone,docType,docNumber,status:'Confirmada',created:new Date().toISOString()};experienceReservations.push(r);saveExperienceReservations();A.innerHTML=`<section class="form"><div class="success"><div class="findito-celebration"><img src="findito.png" alt="Findito celebrando"><div><span class="findito-label">FINDITO CELEBRA CONTIGO</span><h2>✓ Experiencia reservada</h2></div></div><p class="confirmation-code">Código ${expCode(r.id)}</p><p><b>${name}</b>, tu reserva para <b>${x.name}</b> quedó registrada.</p><p>${fmt(r.date)} · ${r.people} persona(s) · ${x.duration}</p><h3>Total: ${money(r.total)}</h3><p>En la plataforma real enviaremos la confirmación y las instrucciones del prestador por correo.</p></div><button onclick="experiencesHome()">Ver más experiencias</button> <button class="outline" onclick="home()">Buscar alojamiento</button></section>`;scrollTo(0,0)}
-function adminExperienceReservations(){adminShell('Experiencias','Reservas de experiencias','Reservas de tours y actividades realizadas desde Finde.',`<div class="admin-card">${experienceReservations.length?experienceReservations.slice().reverse().map(r=>`<div class="admin-table-row"><span><b>${expCode(r.id)}</b><small>${r.guest}</small></span><span><b>${r.experienceName}</b><small>${r.provider} · ${fmt(r.date)}</small></span><span><b>${money(r.total)}</b><small>${r.people} persona(s)</small></span><span class="tag">${r.status}</span></div>`).join(''):'<p class="muted">Todavía no hay reservas de experiencias.</p>'}</div>`)}
+const experienceAdminDate=new Intl.DateTimeFormat('es-CL',{dateStyle:'medium',timeZone:'UTC'});
+function experienceDateLabel(value){
+ const timestamp=Date.parse(value);
+ return Number.isFinite(timestamp)?experienceAdminDate.format(timestamp):'Sin fecha';
+}
+function adminExperienceReservations(){
+ const providers=[...new Set(experienceReservations.map(r=>r.provider).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'es'));
+ const states=[...new Set(experienceReservations.map(r=>r.status).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'es'));
+ const options=values=>values.map(value=>`<option value="${esc(value)}">${esc(value)}</option>`).join('');
+ adminShell('Experiencias','Reservas de experiencias','Consulta las próximas actividades y gestiona cada reserva.',`
+  <section class="admin-card">
+   <form id="experienceAdminFilters" class="admin-catalog-toolbar">
+    <label>Buscar reserva<input type="search" name="query" placeholder="Código, cliente o experiencia"></label>
+    <label>Desde<input type="date" name="from"></label>
+    <label>Hasta<input type="date" name="to"></label>
+    <label>Operador<select name="provider"><option value="">Todos</option>${options(providers)}</select></label>
+    <label>Estado de reserva<select name="state"><option value="">Todos</option>${options(states)}</select></label>
+    <button type="reset" class="outline">Limpiar filtros</button>
+   </form>
+   <p id="experienceAdminCount" class="muted" role="status"></p>
+   <div class="admin-catalog-scroll" tabindex="0" aria-label="Tabla de reservas de experiencias">
+    <table class="admin-catalog-table experience-admin-table">
+     <thead><tr><th scope="col">Reserva y cliente</th><th scope="col">Experiencia y operador</th><th scope="col">Fecha y hora</th><th scope="col">Participantes</th><th scope="col">Total</th><th scope="col">Estado de reserva</th><th scope="col">Estado de pago</th><th scope="col">Comentario interno</th><th scope="col">Acción</th></tr></thead>
+     <tbody id="experienceAdminRows"></tbody>
+    </table>
+   </div>
+   <dialog class="host-reservation-dialog" id="experienceAdminDetail" aria-labelledby="experienceAdminDetailTitle"></dialog>
+  </section>`);
+ const form=document.getElementById('experienceAdminFilters');
+ form.onsubmit=event=>event.preventDefault();
+ form.oninput=renderAdminExperienceRows;
+ form.onreset=()=>queueMicrotask(renderAdminExperienceRows);
+ document.getElementById('experienceAdminRows').onclick=event=>{
+  const button=event.target.closest('[data-experience-reservation]');
+  if(button)showAdminExperienceDetail(button.dataset.experienceReservation);
+ };
+ renderAdminExperienceRows();
+}
+function renderAdminExperienceRows(){
+ const form=document.getElementById('experienceAdminFilters');
+ if(!form)return;
+ const filters=new FormData(form);
+ const [query,from,to,provider,state]=['query','from','to','provider','state'].map(key=>filters.get(key));
+ const search=query.trim().toLocaleLowerCase('es-CL');
+ const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Santiago'}).format(new Date());
+ const rows=experienceReservations.filter(r=>
+  [expCode(r.id),r.guest,r.experienceName].join(' ').toLocaleLowerCase('es-CL').includes(search)&&
+  (!from||r.date>=from)&&(!to||r.date<=to)&&(!provider||r.provider===provider)&&(!state||r.status===state)
+ );
+ const bucket=r=>!r.date?2:r.date>=today?0:1;
+ rows.sort((a,b)=>{
+  const group=bucket(a)-bucket(b);
+  const order=(a.date||'').localeCompare(b.date||'');
+  return group||(bucket(a)===1?-order:order)||String(a.time||'').localeCompare(String(b.time||''))||b.id-a.id;
+ });
+ document.getElementById('experienceAdminCount').textContent=rows.length+' de '+experienceReservations.length+' reservas';
+ document.getElementById('experienceAdminRows').innerHTML=rows.map(r=>`
+  <tr><th scope="row">${esc(expCode(r.id))}<small>${esc(r.guest)}</small>${r.example?'<small>Ejemplo</small>':''}</th>
+  <td><strong>${esc(r.experienceName)}</strong><small>${esc(r.provider)}</small></td>
+  <td>${experienceDateLabel(r.date)}<small>${esc(r.time||'Sin horario')}</small></td><td>${esc(r.people)}</td><td>${money(r.total)}</td>
+  <td><span class="tag">${esc(r.status)}</span></td><td>${esc(r.paymentStatus||'Sin datos')}</td>
+  <td class="experience-admin-note">${esc(r.adminNote||'Sin comentario')}</td>
+  <td><button type="button" class="tiny secondary" data-experience-reservation="${esc(r.id)}">Ver detalle</button></td></tr>`).join('')||
+  '<tr><td colspan="9">No hay reservas que coincidan con los filtros.</td></tr>';
+}
+function showAdminExperienceDetail(id){
+ const reservation=experienceReservations.find(r=>String(r.id)===id);
+ if(!reservation)return;
+ const experience=experiences.find(item=>item.id===reservation.experienceId);
+ const dialog=document.getElementById('experienceAdminDetail');
+ const details=[
+  ['Cliente',reservation.guest],['Correo',reservation.email],['Teléfono',reservation.phone],
+  ['Operador',reservation.provider],['Punto de encuentro',reservation.meetingPoint||experience?.meetingPoint],
+  ['Fecha de actividad',experienceDateLabel(reservation.date)],['Hora',reservation.time],
+  ['Fecha de registro',reservation.created?experienceDateLabel(reservation.created):''],
+  ['Estado de reserva',reservation.status],['Estado de pago',reservation.paymentStatus],
+  ['Historial',Array.isArray(reservation.history)?reservation.history.map(event=>event.description).filter(Boolean).join(' · '):'']
+ ];
+ dialog.innerHTML=`
+  <h2 id="experienceAdminDetailTitle">${esc(expCode(reservation.id))}</h2>
+  <p>${esc(reservation.experienceName)}</p>
+  <dl>${details.map(([label,value])=>`<div class="host-company-row"><dt>${label}</dt><dd>${esc(value||'Sin datos')}</dd></div>`).join('')}</dl>
+  <form>
+   <label for="experienceAdminNote">Comentario interno</label>
+   <textarea id="experienceAdminNote" name="note" rows="3" maxlength="500">${esc(reservation.adminNote||'')}</textarea>
+   <button type="submit">Guardar comentario</button>
+   <button type="button" class="outline" data-close>Cerrar</button>
+   <p role="status"></p>
+  </form>`;
+ const form=dialog.querySelector('form');
+ form.querySelector('[data-close]').onclick=()=>dialog.close();
+ form.onsubmit=event=>{
+  event.preventDefault();
+  const previous=reservation.adminNote;
+  reservation.adminNote=form.elements.note.value.trim();
+  const status=form.querySelector('[role=status]');
+  try{saveExperienceReservations()}
+  catch{reservation.adminNote=previous;status.textContent='No se pudo guardar el comentario.';return}
+  renderAdminExperienceRows();
+  status.textContent='Comentario guardado en este navegador.';
+ };
+ dialog.showModal();
+}
+
 
 home();
