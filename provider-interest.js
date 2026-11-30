@@ -23,8 +23,43 @@ async function saveProviderInterest(e){
 async function findeAdminRequest(path,options={}){
  const response=await fetch('/api/admin/'+path,{credentials:'same-origin',cache:'no-store',...options,headers:{...(options.body?{'Content-Type':'application/json'}:{}),...(options.headers||{})}});
  let data={};try{data=await response.json()}catch{}
- if(!response.ok)throw new Error(data.error||'No se pudo completar la operación.');
+ if(!response.ok){
+  const error=new Error(data.error||'No se pudo completar la operación.');
+  error.status=response.status;
+  throw error;
+ }
  return data;
+}
+async function adminLogin(next=adminDashboard){
+ A.innerHTML='<section class="login admin-login"><h1>Administración Finde</h1><p role="status">Verificando sesión…</p></section>';
+ const screen=A.firstElementChild;
+ scrollTo(0,0);
+ try{
+  await findeAdminRequest('solicitudes');
+  if(screen.isConnected)next();
+ }catch(error){
+  if(screen.isConnected)findeAdminSignIn(next,error.status===401?'':'No se pudo verificar la sesión. Inténtalo de nuevo.');
+ }
+}
+function findeAdminSignIn(next,message=''){
+ A.innerHTML=`<section class="login admin-login"><button type="button" class="outline" onclick="home()">Volver a Finde</button><h1>Administración Finde</h1><form><label for="findeAdminPassword">Contraseña de administración</label><input id="findeAdminPassword" name="password" type="password" required autocomplete="current-password"><button type="submit">Iniciar sesión</button><p role="status"></p></form></section>`;
+ const form=A.querySelector('form');
+ const status=form.querySelector('[role=status]');
+ const button=form.querySelector('[type=submit]');
+ status.textContent=message;
+ scrollTo(0,0);
+ form.onsubmit=async event=>{
+  event.preventDefault();
+  button.disabled=true;
+  status.textContent='Verificando…';
+  const password=form.elements.password.value;
+  form.elements.password.value='';
+  try{
+   await findeAdminRequest('login',{method:'POST',body:JSON.stringify({password})});
+   if(form.isConnected)next();
+  }catch(error){status.textContent=error.message}
+  finally{button.disabled=false}
+ };
 }
 function adminProspects(){
  adminShell('Interesados','Solicitudes de proveedores','Datos reales de la base de datos; acceso restringido.',`<div class="admin-card" id="findeAdminArea"><p>Verificando acceso seguro…</p></div>${findeExampleProspectRows()}`);
@@ -34,25 +69,25 @@ async function findeLoadProspects(){
  const area=document.getElementById('findeAdminArea');if(!area)return;
  try{
   const data=await findeAdminRequest('solicitudes');
-  if(!document.getElementById('findeAdminArea'))return;
+  if(!area.isConnected)return;
   const states=['pendiente','en_revision','aprobado','rechazado'];
-  area.innerHTML=`<div style="display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap"><b>Solicitudes registradas: ${data.solicitudes.length}</b><button class="outline" onclick="findeAdminLogout()">Cerrar sesión segura</button></div>`+
+  area.innerHTML=`<div style="display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap"><b>Solicitudes registradas: ${data.solicitudes.length}</b></div>`+
   (data.solicitudes.length?data.solicitudes.map(p=>`<div class="admin-card" style="margin:14px 0"><b>#${findeSafe(p.id)} — ${findeSafe(p.nombre_servicio)}</b><p>${findeSafe(p.nombre_contacto)} · ${findeSafe(p.correo)}</p><p>${findeSafe(p.tipo_servicio)} · ${findeSafe(p.comuna)}</p><p class="muted">${findeSafe(p.comentario||'Sin comentarios')}</p><label>Estado</label> <select id="findeEstado${Number(p.id)}">${states.map(st=>`<option value="${st}" ${st===p.estado?'selected':''}>${findeSafe(st.replace('_',' '))}</option>`).join('')}</select> <button onclick="findeSaveProspect(${Number(p.id)})">Guardar estado</button></div>`).join(''):'<p>No hay solicitudes todavía.</p>');
- }catch(e){
-  area.innerHTML=`<h3>Acceso seguro</h3><p class="muted">Introduce la contraseña administrativa configurada en cPanel. No se guarda en el navegador.</p><form onsubmit="findeAdminLogin(event)"><label>Contraseña de administración</label><input id="findeAdminPassword" type="password" required autocomplete="current-password"><button type="submit">Entrar a solicitudes</button></form><p id="findeAdminMessage" role="status"></p>`;
+ }catch(error){
+  if(!area.isConnected)return;
+  if(error.status===401){findeAdminSignIn(adminProspects,'Inicia sesión para ver las solicitudes.');return}
+  area.innerHTML='<p role="status">No se pudieron consultar las solicitudes.</p><button type="button" onclick="findeLoadProspects()">Reintentar</button>';
  }
-}
-async function findeAdminLogin(event){
- event.preventDefault();const field=document.getElementById('findeAdminPassword'),msg=document.getElementById('findeAdminMessage');const password=field.value;field.value='';msg.textContent='Verificando…';
- try{await findeAdminRequest('login',{method:'POST',body:JSON.stringify({password})});findeLoadProspects()}catch(e){msg.textContent=e.message}
 }
 async function findeSaveProspect(id){
  const el=document.getElementById('findeEstado'+id);if(!el)return;
- try{await findeAdminRequest('solicitudes/'+id,{method:'PATCH',body:JSON.stringify({estado:el.value})});findeLoadProspects()}catch(e){alert(e.message)}
+ try{await findeAdminRequest('solicitudes/'+id,{method:'PATCH',body:JSON.stringify({estado:el.value})});findeLoadProspects()}catch(e){if(e.status===401&&el.isConnected)findeAdminSignIn(adminProspects,'Tu sesión expiró. Vuelve a iniciar sesión.');else if(el.isConnected)alert(e.message)}
 }
 async function findeAdminLogout(){
- try{await findeAdminRequest('logout',{method:'POST',body:JSON.stringify({})})}catch{}
- findeLoadProspects();
+ const screen=A.firstElementChild;
+ try{await findeAdminRequest('logout',{method:'POST',body:JSON.stringify({})})}
+ catch(error){if(error.status!==401){alert('No se pudo cerrar la sesión. Inténtalo nuevamente.');return}}
+ if(screen?.isConnected)home();
 }
 
 function findeExampleProspectRows(){
