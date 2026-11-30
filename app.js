@@ -303,9 +303,57 @@ function seedAdminExamples(){
 }
 
 function adminDashboard(){seedAdminExamples();let m=adminMetrics(),pending=listings.filter(x=>adminStatus(x)==='Pendiente').length,open=adminIssues.filter(x=>x.status==='Abierta').length;adminShell('Resumen','Resumen','Estado general de la operación de Finde.',`<div class="admin-kpis"><div><small>Reservas</small><b>${m.rs.length}</b><span>activas</span></div><div><small>Ventas</small><b>${money(m.gross)}</b><span>volumen reservado</span></div><div><small>Comisión Finde</small><b>${money(m.fee)}</b><span>demo 10%</span></div><div><small>Por pagar</small><b>${money(m.pendingPay)}</b><span>a propietarios</span></div><div><small>Alojamientos</small><b>${m.active}</b><span>activos</span></div></div><div class="admin-grid"><div class="admin-card"><h2>Reservas recientes</h2>${m.rs.length?m.rs.slice().reverse().slice(0,5).map(reservationRow).join(''):'<p class="muted">Aún no hay reservas.</p>'}</div><div class="admin-card"><h2>Pendientes</h2><div class="task"><b>${pending}</b><span>Alojamientos por revisar</span></div><div class="task"><b>${m.rs.filter(r=>paymentStatus(r.id)!=='Transferido').length}</b><span>Pagos a propietarios</span></div><div class="task"><b>${open}</b><span>Incidencias abiertas</span></div></div></div>`)}
-function adminListings(){adminShell('Alojamientos','Alojamientos','Revisa, aprueba, pausa o rechaza la oferta de Finde.',`<div class="admin-card"><div class="admin-toolbar"><input id="adminListingSearch" placeholder="Buscar alojamiento o comuna" oninput="adminListingsFilter()"></div><div id="adminListingRows">${adminListingRows(listings)}</div></div>`)}
-function adminListingRows(arr){return arr.map(x=>`<div class="admin-table-row listing-admin"><img src="${photoList(x)[0]||x.img}"><span><b>${x.name}</b><small>${x.commune}, ${x.region} · ${x.type||'Alojamiento'}</small></span><span>${money(x.price)}<small>por noche</small></span><span class="tag ${adminStatus(x)!=='Aprobado'?'offtag':''}">${adminStatus(x)}</span><div class="admin-actions"><button class="tiny secondary" onclick="detail(${x.id})">Ver</button><button class="tiny" onclick="setListingReview(${x.id},'Aprobado')">Aprobar</button><button class="tiny secondary" onclick="setListingReview(${x.id},'Pausado')">Pausar</button><button class="tiny danger" onclick="setListingReview(${x.id},'Rechazado')">Rechazar</button></div></div>`).join('')||'<p class="muted">No hay alojamientos.</p>'}
-function adminListingsFilter(){let q=document.getElementById('adminListingSearch').value.toLowerCase(),e=document.getElementById('adminListingRows');e.innerHTML=adminListingRows(listings.filter(x=>(x.name+' '+x.commune+' '+x.region).toLowerCase().includes(q)))}
+const adminListingDateFormat=new Intl.DateTimeFormat('es-CL',{dateStyle:'medium',timeZone:'America/Santiago'});
+const adminListingStatusOrder=['Pendiente','Aprobado','Pausado','Rechazado'];
+function adminListings(){
+ adminShell('Alojamientos','Alojamientos','Revisa el estado del catálogo de Finde.',`
+  <div class="admin-card">
+   <div class="admin-catalog-toolbar">
+    <label>Buscar alojamiento o comuna<input id="adminListingSearch" type="search" oninput="adminListingsFilter()"></label>
+    <label>Ordenar por<select id="adminListingOrder" onchange="adminListingsFilter()"><option value="estado">Estado y fecha</option><option value="fecha">Fecha de envío</option><option disabled>Ventas (sin datos)</option></select></label>
+    <button type="button" class="outline" onclick="hostModeration()">Revisión de fichas</button>
+   </div>
+   <p class="muted">Ventas muestra las reservas pagadas de los últimos 30 días cuando hay datos de cobro.</p>
+   <div class="admin-catalog-scroll" tabindex="0" aria-label="Tabla de alojamientos">
+    <table class="admin-catalog-table">
+     <thead><tr><th scope="col">Alojamiento</th><th scope="col">Precio por noche</th><th scope="col">Fecha de envío</th><th scope="col">Estado</th><th scope="col">Ventas · 30 días</th><th scope="col">Acciones</th></tr></thead>
+     <tbody id="adminListingRows"></tbody>
+    </table>
+   </div>
+  </div>`);
+ adminListingsFilter();
+}
+function adminListingSubmission(item){
+ return typeof item.submittedAt==='string'&&item.submittedAt ? Date.parse(item.submittedAt) : NaN;
+}
+function adminListingRows(items){
+ return items.map(item=>{
+  const status=adminStatus(item);
+  const submitted=adminListingSubmission(item);
+  const date=Number.isFinite(submitted)?adminListingDateFormat.format(submitted):'Sin fecha';
+  const image=photoList(item)[0]||item.img;
+  const approve='<button class="tiny" onclick="setListingReview('+item.id+',\'Aprobado\')">'+(status==='Pausado'?'Reactivar':'Aprobar y publicar')+'</button>';
+  const pause='<button class="tiny secondary" onclick="setListingReview('+item.id+',\'Pausado\')">Pausar</button>';
+  const reject='<button class="tiny danger" onclick="setListingReview('+item.id+',\'Rechazado\')">Rechazar</button>';
+  const actions=status==='Aprobado'?pause:status==='Pausado'?approve:status==='Pendiente'?approve+reject:'';
+  return `<tr><th scope="row"><div class="admin-catalog-name">${image?`<img src="${esc(image)}" alt="">`:''}<span>${esc(item.name)}<small>${esc(item.commune)}, ${esc(item.region)} · ${esc(item.type||'Alojamiento')}</small></span></div></th><td>${money(item.price)}</td><td>${date}</td><td><span class="tag ${status==='Aprobado'?'':'offtag'}">${status==='Aprobado'?'Publicada':esc(status)}</span></td><td>Sin datos</td><td><div class="admin-actions"><button class="tiny secondary" onclick="detail(${item.id})">Ver ficha</button>${actions}</div></td></tr>`;
+ }).join('')||'<tr><td colspan="6">No hay alojamientos que coincidan con la búsqueda.</td></tr>';
+}
+function adminListingsFilter(){
+ const query=document.getElementById('adminListingSearch').value.trim().toLowerCase();
+ const order=document.getElementById('adminListingOrder').value;
+ const filtered=listings.filter(item=>(item.name+' '+item.commune+' '+item.region).toLowerCase().includes(query));
+ filtered.sort((left,right)=>{
+  const stateOrder=adminListingStatusOrder.indexOf(adminStatus(left))-adminListingStatusOrder.indexOf(adminStatus(right));
+  if(order==='estado'&&stateOrder)return stateOrder;
+  const leftDate=adminListingSubmission(left);
+  const rightDate=adminListingSubmission(right);
+  if(Number.isFinite(leftDate)!==Number.isFinite(rightDate))return Number.isFinite(leftDate)?-1:1;
+  const byDate=order==='estado'&&adminStatus(left)==='Pendiente'?leftDate-rightDate:rightDate-leftDate;
+  return byDate||left.name.localeCompare(right.name,'es');
+ });
+ document.getElementById('adminListingRows').innerHTML=adminListingRows(filtered);
+}
 function adminOwners(){
  const owners = [{name:'Carolina Pérez',email:'propietario@demo.cl'},...adminExampleOwners];
  const rows = owners.map((owner,i) => {

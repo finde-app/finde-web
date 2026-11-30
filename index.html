@@ -183,4 +183,16 @@
 .host-stay-footer{justify-content:space-between;margin-top:14px}
 @media(max-width:1100px){.host-stay-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.host-stay-grid{grid-template-columns:1fr}}
-</style></head><body><header><div class="brand" onclick="home()">⌂ Finde</div><nav><button onclick="home()">Inicio</button><button onclick="showAll();hostPublished('Alojamiento')">Alojamientos</button><button onclick="experiencesHome();hostPublished('Experiencia')">Experiencias</button><button onclick="openHostPortal()">Publica con Finde</button></nav><div class="header-actions"><button class="outline" onclick="openHostPortal()">Anfitriones</button><button class="admin-access" onclick="adminLogin()">Administración</button></div></header><main id="app"></main><footer><b>Finde</b><span>Alojamientos y experiencias para descubrir Chile</span></footer><script src="app.js?v=admin-session-1"></script><script src="provider-interest.js?v=admin-session-1"></script><script src="hosts.js?v=host-listings-2"></script></body></html>
+
+.admin-catalog-toolbar{display:flex;flex-wrap:wrap;align-items:end;gap:14px}
+.admin-catalog-toolbar label{display:grid;gap:5px;font-weight:650}
+.admin-catalog-toolbar label:first-child{flex:1 1 230px}
+.admin-catalog-toolbar select{padding:9px;border:1px solid #c5dcd8;border-radius:8px;font:inherit}
+.admin-catalog-scroll{overflow:auto}
+.admin-catalog-table{width:100%;min-width:790px;border-collapse:collapse;text-align:left}
+.admin-catalog-table th,.admin-catalog-table td{padding:12px 9px;border-bottom:1px solid #e1ece9}
+.admin-catalog-table thead{background:#eaf4f2}
+.admin-catalog-name{display:flex;align-items:center;gap:12px}
+.admin-catalog-name img{width:62px;height:48px;border-radius:8px;object-fit:cover}
+.admin-catalog-name small{display:block;color:#52676c;font-weight:400}
+</style></head><body><header><div class="brand" onclick="home()">⌂ Finde</div><nav><button onclick="home()">Inicio</button><button onclick="showAll();hostPublished('Alojamiento')">Alojamientos</button><button onclick="experiencesHome();hostPublished('Experiencia')">Experiencias</button><button onclick="openHostPortal()">Publica con Finde</button></nav><div class="header-actions"><button class="outline" onclick="openHostPortal()">Anfitriones</button><button class="admin-access" onclick="adminLogin()">Administración</button></div></header><main id="app"></main><footer><b>Finde</b><span>Alojamientos y experiencias para descubrir Chile</span></footer><script src="app.js?v=admin-listing-columns-1"></script><script src="provider-interest.js?v=admin-session-1"></script><script src="hosts.js?v=host-listings-2"></script></body></html>
